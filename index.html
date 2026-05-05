@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UzAuto — Shipment Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f5;color:#1a1a1a;font-size:14px}
+a{color:inherit;text-decoration:none}
+
+/* NAV */
+.nav{display:flex;align-items:center;justify-content:space-between;background:#0d2d5e;color:#fff;padding:0 20px;height:52px;position:sticky;top:0;z-index:100}
+.nav-logo{font-size:16px;font-weight:600;letter-spacing:.5px}
+.nav-logo span{color:#7ab4f5;font-weight:400}
+.nav-right{display:flex;align-items:center;gap:16px;font-size:13px}
+.nav-user{display:flex;align-items:center;gap:8px}
+.nav-avatar{width:30px;height:30px;border-radius:50%;background:#185FA5;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600}
+.role-pill{font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.15)}
+.role-pill.admin{background:#3B6D11;color:#C0DD97}
+.btn-logout{font-size:12px;padding:5px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#fff;cursor:pointer}
+
+/* TABS */
+.tabs{display:flex;gap:2px;background:#0a2347;padding:0 20px}
+.tab{font-size:13px;padding:10px 18px;color:rgba(255,255,255,.6);cursor:pointer;border-bottom:2px solid transparent}
+.tab.active{color:#fff;border-bottom-color:#7ab4f5}
+.tab:hover:not(.active){color:rgba(255,255,255,.85)}
+
+/* LOGIN */
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f0f2f5}
+.login-card{background:#fff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,.1);padding:40px;width:360px}
+.login-logo{text-align:center;margin-bottom:24px}
+.login-logo h1{font-size:22px;font-weight:700;color:#0d2d5e}
+.login-logo p{font-size:12px;color:#888;margin-top:4px}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:12px;font-weight:500;color:#555;margin-bottom:6px}
+.form-group input{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:8px;font-size:14px;outline:none;transition:border .2s}
+.form-group input:focus{border-color:#185FA5}
+.btn-login{width:100%;padding:11px;background:#0d2d5e;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;margin-top:8px}
+.btn-login:hover{background:#185FA5}
+.login-err{background:#FEE2E2;color:#991B1B;padding:10px 12px;border-radius:8px;font-size:13px;margin-top:12px;display:none}
+
+/* LAYOUT */
+.page{display:none;padding:20px}
+.page.active{display:block}
+
+/* METRICS */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}
+.metric{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.metric-val{font-size:26px;font-weight:700;color:#0d2d5e}
+.metric-label{font-size:11px;color:#888;margin-top:2px;text-transform:uppercase;letter-spacing:.04em}
+
+/* TOOLBAR */
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.search-input{flex:1;min-width:200px;padding:8px 12px;border:1px solid #ddd;border-radius:8px;font-size:13px;outline:none}
+.search-input:focus{border-color:#185FA5}
+.btn{padding:8px 16px;border-radius:8px;border:1px solid #ddd;background:#fff;font-size:13px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{background:#f0f4ff;border-color:#185FA5;color:#185FA5}
+.btn-primary{background:#0d2d5e;color:#fff;border-color:#0d2d5e}
+.btn-primary:hover{background:#185FA5;border-color:#185FA5;color:#fff}
+.btn-danger{background:#DC2626;color:#fff;border-color:#DC2626}
+.btn-sm{padding:4px 10px;font-size:12px}
+
+/* TABLE */
+.table-wrap{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.07);overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead th{padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#666;border-bottom:2px solid #eee;background:#fafafa;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0}
+tbody td{padding:9px 12px;border-bottom:1px solid #f0f0f0;vertical-align:middle}
+tbody tr:hover td{background:#f8faff}
+tbody tr.mine td{background:#fffbf0}
+tbody tr.mine:hover td{background:#fff5d6}
+
+/* STATUS PILLS */
+.pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:500;white-space:nowrap}
+.pill-shipped{background:#DBEAFE;color:#1E40AF}
+.pill-delivered{background:#D1FAE5;color:#065F46}
+.pill-closed{background:#F3F4F6;color:#374151}
+.pill-normal{background:#FEF3C7;color:#92400E}
+.pill-low{background:#E0E7FF;color:#3730A3}
+.pill-approved{background:#D1FAE5;color:#065F46}
+.pill-notstarted{background:#F3F4F6;color:#6B7280}
+.pill-underreview{background:#FEF3C7;color:#92400E}
+.pill-ongoing{background:#DBEAFE;color:#1E40AF}
+.pill-obtained{background:#D1FAE5;color:#065F46}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:200}
+.modal-overlay.open{display:flex}
+.modal{background:#fff;border-radius:12px;padding:28px;width:680px;max-width:95vw;max-height:90vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,.2)}
+.modal h2{font-size:17px;font-weight:700;color:#0d2d5e;margin-bottom:20px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-grid .full{grid-column:1/-1}
+.modal .form-group input,.modal .form-group select{width:100%;padding:9px 12px;border:1px solid #ddd;border-radius:8px;font-size:13px;outline:none}
+.modal .form-group input:focus,.modal .form-group select:focus{border-color:#185FA5}
+.modal .form-group input.autofilled{background:#f0fff4;border-color:#059669}
+.modal-footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #eee}
+.autofill-hint{font-size:11px;color:#059669;margin-top:4px}
+
+/* LOCK */
+.lock-icon{display:inline-flex;align-items:center;gap:4px;color:#aaa;font-size:11px}
+
+/* ADMIN */
+.section-title{font-size:14px;font-weight:700;color:#0d2d5e;margin:20px 0 12px}
+.user-list-item{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#fff;border-radius:8px;border:1px solid #eee;margin-bottom:8px}
+.user-info{display:flex;align-items:center;gap:12px}
+.avatar{width:36px;height:36px;border-radius:50%;background:#E6F1FB;color:#0C447C;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.user-actions{display:flex;gap:8px}
+.audit-item{display:flex;justify-content:space-between;align-items:start;padding:10px 16px;border-bottom:1px solid #f0f0f0;font-size:12.5px}
+.audit-time{font-size:11px;color:#aaa;white-space:nowrap;margin-left:16px}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;right:24px;background:#1a1a1a;color:#fff;padding:12px 20px;border-radius:8px;font-size:13px;z-index:999;opacity:0;transform:translateY(10px);transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{background:#065F46}
+.toast.error{background:#991B1B}
+
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid #ddd;border-top-color:#185FA5;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.empty-state{text-align:center;padding:48px;color:#aaa;font-size:14px}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginPage" class="login-wrap">
+  <div class="login-card">
+    <div class="login-logo">
+      <h1>UzAuto Motors</h1>
+      <p>Shipment Tracking System — Internal Use Only</p>
+    </div>
+    <div class="form-group">
+      <label>Username</label>
+      <input id="loginUser" type="text" placeholder="Enter your username" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input id="loginPass" type="password" placeholder="Enter your password" autocomplete="current-password">
+    </div>
+    <button class="btn-login" onclick="doLogin()">Sign In</button>
+    <div id="loginErr" class="login-err">Incorrect username or password.</div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="mainApp" style="display:none">
+  <div class="nav">
+    <div class="nav-logo">UzAuto <span>Shipment Tracker</span></div>
+    <div class="nav-right">
+      <div class="nav-user">
+        <div class="nav-avatar" id="navAvatar"></div>
+        <span id="navName"></span>
+        <span class="role-pill" id="navRole"></span>
+      </div>
+      <button class="btn-logout" onclick="doLogout()">Sign out</button>
+    </div>
+  </div>
+  <div class="tabs" id="tabBar">
+    <div class="tab active" onclick="showTab('records',this)">Shipment Records</div>
+    <div class="tab" id="adminTabBtn" style="display:none" onclick="showTab('admin',this)">Admin Panel</div>
+  </div>
+
+  <!-- RECORDS PAGE -->
+  <div id="page-records" class="page active">
+    <div class="metrics" id="metricsRow"></div>
+    <div class="toolbar">
+      <input class="search-input" id="searchBox" placeholder="Search part name, number, supplier..." oninput="renderTable()">
+      <select id="filterPriority" onchange="renderTable()" style="padding:8px 12px;border:1px solid #ddd;border-radius:8px;font-size:13px;background:#fff">
+        <option value="">All priorities</option>
+        <option>Normal</option><option>LOW</option><option>Shipped</option><option>Delivered</option><option>Closed</option>
+      </select>
+      <button class="btn btn-primary" onclick="openAddModal()">+ Add row</button>
+      <button class="btn" onclick="loadRecords()">↻ Refresh</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Part name</th>
+            <th>Part no.</th>
+            <th>Supplier</th>
+            <th>Qty</th>
+            <th>Priority</th>
+            <th>Issue</th>
+            <th>Package</th>
+            <th>Request</th>
+            <th>Invoice</th>
+            <th>Start</th>
+            <th>Shipped</th>
+            <th>Track no.</th>
+            <th>Result</th>
+            <th>Owner</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="recordsBody"></tbody>
+      </table>
+      <div id="tableEmpty" class="empty-state" style="display:none">No records found.</div>
+    </div>
+  </div>
+
+  <!-- ADMIN PAGE -->
+  <div id="page-admin" class="page">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+      <div>
+        <div class="section-title">User Management</div>
+        <div id="userList"></div>
+        <button class="btn btn-primary" style="margin-top:8px" onclick="openUserModal()">+ Add user</button>
+      </div>
+      <div>
+        <div class="section-title">Audit Log</div>
+        <div class="table-wrap" style="max-height:400px;overflow-y:auto">
+          <div id="auditList"></div>
+        </div>
+      </div>
+    </div>
+    <div class="section-title">Parts Dataset (BOM) — <span style="font-weight:400;font-size:13px;color:#888">Click any part to edit name, SQE, or supplier</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Part no.</th><th>Name</th><th>SQE</th><th>Supplier</th><th></th></tr>
+        </thead>
+        <tbody id="partsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ADD/EDIT RECORD MODAL -->
+<div class="modal-overlay" id="recordModal">
+  <div class="modal">
+    <h2 id="modalTitle">Add Shipment Record</h2>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Part no.</label>
+        <input id="f_part_no" placeholder="Type to auto-fill..." oninput="handlePartNoInput(this.value)">
+        <div class="autofill-hint" id="autofillHint" style="display:none">✓ Auto-filled from BOM</div>
+      </div>
+      <div class="form-group">
+        <label>Quantity</label>
+        <input id="f_qty" type="number" placeholder="e.g. 2">
+      </div>
+      <div class="form-group full">
+        <label>Part name</label>
+        <input id="f_part_name" placeholder="Auto-filled or enter manually">
+      </div>
+      <div class="form-group full">
+        <label>Supplier</label>
+        <input id="f_supplier" placeholder="Auto-filled or enter manually">
+      </div>
+      <div class="form-group">
+        <label>Priority / Status</label>
+        <select id="f_priority">
+          <option>Normal</option><option>LOW</option><option>Shipped</option><option>Delivered</option><option>Closed</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Issue</label>
+        <input id="f_issue" placeholder="e.g. leakage, thread damage">
+      </div>
+      <div class="form-group">
+        <label>Package status</label>
+        <select id="f_package">
+          <option>Not started</option><option>Under review</option><option>Approved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Request status</label>
+        <select id="f_request">
+          <option>Not started</option><option>Under review</option><option>Approved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Invoice status</label>
+        <select id="f_invoice">
+          <option>Not started</option><option>Under review</option><option>Approved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Start date</label>
+        <input id="f_start" type="date">
+      </div>
+      <div class="form-group">
+        <label>Shipped date</label>
+        <input id="f_shipped" type="date">
+      </div>
+      <div class="form-group">
+        <label>Track no.</label>
+        <input id="f_track" placeholder="e.g. 74 7657 7522">
+      </div>
+      <div class="form-group full">
+        <label>Result</label>
+        <input id="f_result" placeholder="e.g. on going, obtained, delivered">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('recordModal')">Cancel</button>
+      <button class="btn btn-primary" id="saveRecordBtn" onclick="saveRecord()">Save record</button>
+    </div>
+  </div>
+</div>
+
+<!-- USER MODAL -->
+<div class="modal-overlay" id="userModal">
+  <div class="modal" style="width:400px">
+    <h2 id="userModalTitle">Add User</h2>
+    <div class="form-group"><label>Username</label><input id="u_username" placeholder="e.g. jasurbek"></div>
+    <div class="form-group"><label>Password</label><input id="u_password" type="password" placeholder="Set password"></div>
+    <div class="form-group">
+      <label>Role</label>
+      <select id="u_role"><option value="user">User</option><option value="manager">Manager</option><option value="admin">Admin</option></select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('userModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveUser()">Save user</button>
+    </div>
+  </div>
+</div>
+
+<!-- PART EDIT MODAL -->
+<div class="modal-overlay" id="partModal">
+  <div class="modal" style="width:500px">
+    <h2>Edit Part</h2>
+    <div class="form-group"><label>Part no.</label><input id="p_part_no" readonly style="background:#f5f5f5"></div>
+    <div class="form-group"><label>Name</label><input id="p_name"></div>
+    <div class="form-group"><label>SQE</label><input id="p_sqe"></div>
+    <div class="form-group"><label>Supplier</label><input id="p_supplier"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('partModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="savePart()">Save changes</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://cqpquafspndclcpumkwb.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNxcHF1YWZzcG5kY2xjcHVta3diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc4ODQ2NDksImV4cCI6MjA5MzQ2MDY0OX0.tI_dcd666-9zJrBq5ZnzD4emLr7kjdoYwKwFazOYfOA';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ─── BOM LOOKUP ───────────────────────────────────────────────────────────────
+const BOM = {
+  "9986495":{"name":"TB1217F-GM Liquid RTV Silicone","sqe":"Khamidov","supplier":"ThreeBond Europe S.A.S."},
+  "11515756":{"name":"BOLT/SCREW","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "11516425":{"name":"BOLT/SCREW-TMG CHAIN TENSR","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "11518860":{"name":"BOLT/SCREW-EXH MANIF","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "11570368":{"name":"BOLT/SCREW-CLU PRESS PLT","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "11588711":{"name":"BOLT/SCREW-ENG WRG HARN BRKT","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "11588712":{"name":"BOLT/SCREW-SEN ASM-CR/SHF POSN","sqe":"Zarifov","supplier":"Youngsin Metal Industrial CO.,LTD."},
+  "11588713":{"name":"BOLT/SCREW-MAP SEN","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "11588714":{"name":"BOLT-CM/SHF CVR","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "11588717":{"name":"BOLT/SCREW-THROT BODY","sqe":"Zarifov","supplier":"Youngsin Metal Industrial CO.,LTD."},
+  "11588718":{"name":"BOLT-CM/SHF CVR","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "11588722":{"name":"BOLT/SCREW-INT MANIF BRKT","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "11588724":{"name":"BOLT/SCREW-W/PMP","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "11588727":{"name":"BOLT/SCREW-ENG FRT CVR","sqe":"Zarifov","supplier":"Youngsin Metal Industrial CO.,LTD."},
+  "11588728":{"name":"BOLT/SCREW-W/PMP","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "11588746":{"name":"BOLT/SCREW-ENG FRT MT BRKT","sqe":"Zarifov","supplier":"Youngsin Metal Industrial CO.,LTD."},
+  "11588880":{"name":"PLUG-CYL HD CORE HOLE","sqe":"Zarifov","supplier":"RING SCREW LLC"},
+  "11589303":{"name":"BOLT/SCREW-CM/SHF BRG CAP","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "12674704":{"name":"SENSOR ASM-CM/SHF POSN","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25180846":{"name":"FLYWHEEL ASM","sqe":"Khamidov","supplier":"BENDASUNWKANG IND. CO., LTD."},
+  "25180930":{"name":"VALVE ASM-EGR","sqe":"Khamidov","supplier":"ERAE AMS"},
+  "24533109":{"name":"CRANKSHAFT-(CSTG) 1.5","sqe":"Tolibov","supplier":"Infun Cast(Wuhu) Co., Ltd"},
+  "25181550":{"name":"RING-CR/SHF RELUCTOR","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25182135":{"name":"BOLT/SCREW W/PMP PUL","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "25182369":{"name":"INDICATOR ASM-OIL LVL (W/IND TUBE)","sqe":"Khamidov","supplier":"Donga Metal Co., Ltd."},
+  "25183128":{"name":"SWITCH ASM-ENG OIL PRESS IND","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25183589":{"name":"BLOCK ASM-ENG 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "25183594":{"name":"BLOCK-ENG (PRE-ASSY) 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "25183745":{"name":"BLOCK-ENG (PARTIAL MCHG) 1.5","sqe":"Tolibov","supplier":"Hyundai Doosan Infracore Co., Ltd"},
+  "25183802":{"name":"HEAD-CYL (CSTG) 1.5 Foundry Casting","sqe":"Tolibov","supplier":"N/A"},
+  "25184731":{"name":"PLATE ASM-A/TRNS FLEX","sqe":"Khamidov","supplier":"BENDASUNWKANG IND. CO., LTD."},
+  "25184998":{"name":"SEAT-INT VLV (LM9)","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25184999":{"name":"SEAT-EXH VLV (LM9)","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25185027":{"name":"PISTON ASM 1.5 (LM9)","sqe":"Khamidov","supplier":"Dong Yang Piston Co., Ltd."},
+  "25185585":{"name":"PULLEY-W/PMP","sqe":"Khamidov","supplier":"Dong Hwa Tech Co.,Ltd."},
+  "25185964":{"name":"PULLEY-CR/SHF","sqe":"Khamidov","supplier":"Fukoku Korea Co., LTD."},
+  "25186240":{"name":"SENSOR-ASM ENG COOL TEMP","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25186426":{"name":"PIPE ASM-HTR OTLT","sqe":"Khamidov","supplier":"CS Automotive Costa Rica S,A"},
+  "25186832":{"name":"PLATE ASM-CLU DRVN","sqe":"Khamidov","supplier":"VALEO PYEONG HWA CO., LTD."},
+  "25186833":{"name":"PLATE ASM-CLU PRESS (W/ CVR)","sqe":"Khamidov","supplier":"VALEO PYEONG HWA CO., LTD."},
+  "25187243":{"name":"FLYWHEEL ASM","sqe":"Khamidov","supplier":"BENDASUNWKANG IND. CO., LTD."},
+  "25187245":{"name":"PIPE ASM-HTR OTLT","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25187590":{"name":"PIN-TRANSAXLE LOC","sqe":"Zarifov","supplier":"Yushin Precision Ind., Co., Ltd."},
+  "25187599":{"name":"ROD ASM-CONN 1.5","sqe":"Khamidov","supplier":"DAESEUNG PRECISION CO., LTD."},
+  "25187737":{"name":"CHAIN ASM-TMG","sqe":"Khamidov","supplier":"BORGWARNER MORSE SYSTEMS KOREA"},
+  "25189708":{"name":"CAMSHAFT ASM-INT 1.5","sqe":"Tolibov","supplier":"Precision Camshafts Ltd."},
+  "25189709":{"name":"CAMSHAFT ASM-EXH 1.5","sqe":"Tolibov","supplier":"Precision Camshafts Ltd."},
+  "25190490":{"name":"WASHER-CR/SHF PUL","sqe":"Zarifov","supplier":"Shinheung Precision Co., Ltd."},
+  "25190967":{"name":"BRACKET ASM-ENG FRT MT","sqe":"Tolibov","supplier":"Wooil Autotech Corp."},
+  "25190968":{"name":"BRACKET ASM-ENG FRT AT","sqe":"Tolibov","supplier":"Wooil Autotech Corp."},
+  "25192513":{"name":"PISTON ASM 1.5","sqe":"Khamidov","supplier":"Dong Yang Piston Co., Ltd."},
+  "25192567":{"name":"GASKET-CYL HD 1.5","sqe":"Tolibov","supplier":"Qingdao KDG Autofitting Co., ltd"},
+  "25193412":{"name":"THERMOSTAT ASM-ENG COOL","sqe":"Tolibov","supplier":"MAHLE BEHR KOREA"},
+  "25194086":{"name":"SPROCKET-CM/SHF","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25194087":{"name":"SPROCKET-CR/SHF","sqe":"Khamidov","supplier":"BORGWARNER MORSE SYSTEMS KOREA"},
+  "25195150":{"name":"SEAL-CR/SHF RR OIL 1.5","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25195262":{"name":"HEAD-CYL (MCHG) 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "25195263":{"name":"HEAD ASM-CYL (MCHG) 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "25195264":{"name":"HEAD ASM-CYL (W/VLV) 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "25195380":{"name":"SENSOR ASM-HTD OXY (POSN 1)","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25196115":{"name":"COVER ASM-ENG FRT (W/ O/PMP)","sqe":"Tolibov","supplier":"S&T Motiv Co.,Ltd. Changwon Engine"},
+  "25196477":{"name":"PLATE ASM-CLU DRVN (Y4M)","sqe":"Khamidov","supplier":"VALEO PYEONG HWA CO., LTD."},
+  "25197362":{"name":"PLATE ASM-CLU PRESS (W/ CVR)","sqe":"Khamidov","supplier":"VALEO PYEONG HWA CO., LTD."},
+  "25197363":{"name":"PLATE ASM-CLU DRVN","sqe":"Khamidov","supplier":"VALEO PYEONG HWA CO., LTD."},
+  "25197815":{"name":"BRACKET-ENG LIFT FRT","sqe":"Tolibov","supplier":"Shinheung Precision Co., Ltd."},
+  "28289952":{"name":"BRACKET-ENG LIFT RR","sqe":"Tolibov","supplier":"Uz SaeMyung Co"},
+  "25198463":{"name":"BODY ASM-THROT","sqe":"Tolibov","supplier":"GMKorea Company"},
+  "25198776":{"name":"BEARING-CR/SHF UPR","sqe":"Khamidov","supplier":"Daido Metall Russia"},
+  "25198777":{"name":"BEARING-CR/SHF LWR","sqe":"Khamidov","supplier":"Daido Metall Russia"},
+  "25198778":{"name":"BEARING-CR/SHF THR UPR","sqe":"Khamidov","supplier":"Daido Metall Russia"},
+  "25198780":{"name":"BEARING-CONN ROD 1.5","sqe":"Khamidov","supplier":"Daido Metall Russia"},
+  "25199130":{"name":"SENSOR ASM-CR/S","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "25200764":{"name":"RAIL ASM-M/PORT F/INJN FUEL","sqe":"Tolibov","supplier":"GMKorea Company"},
+  "28289635":{"name":"BLOCK ASM-ENG 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "28289637":{"name":"BLOCK-ENG (PARTIAL MCHG) 1.5","sqe":"Tolibov","supplier":"Hua Dong Teksid Automotive Foundry Co.Ltd"},
+  "28289747":{"name":"LIFTER ASM-VLV 1.5","sqe":"Tolibov","supplier":"Schaeffler China Co., Ltd."},
+  "28289775":{"name":"PAN ASM-OIL","sqe":"Khamidov","supplier":"JV UzAuto-INZI LLC"},
+  "28289778":{"name":"COVER ASM-CM/SHF","sqe":"Tolibov","supplier":"JV UzAuto-INZI LLC"},
+  "28289786":{"name":"CAP ASM-CM/SHF BRG","sqe":"Tolibov","supplier":"JV UzAuto-INZI LLC"},
+  "28289787":{"name":"CAP ASM-CM/SHF BRG","sqe":"Tolibov","supplier":"JV UzAuto-INZI LLC"},
+  "28289788":{"name":"CAP ASM-CM/SHF BRG FRT UPR","sqe":"Tolibov","supplier":"JV UzAuto-INZI LLC"},
+  "28289789":{"name":"ADAPTER ASM-ENG WAT OTLT","sqe":"Khamidov","supplier":"JV UzAuto-INZI LLC"},
+  "28289790":{"name":"ADAPTER ASM-ENG WAT OTLT","sqe":"Khamidov","supplier":"JV UzAuto-INZI LLC"},
+  "28289792":{"name":"PIPE ASM-O/PMP SUC","sqe":"Khamidov","supplier":"SAMBO MOTORS CO.,LTD."},
+  "28289835":{"name":"CAMSHAFT ASM-EXH 1.5","sqe":"Tolibov","supplier":"CNAIC Chengdu Auto Parts CO.LTD"},
+  "28289836":{"name":"CAMSHAFT ASM-INT 1.5","sqe":"Tolibov","supplier":"CNAIC Chengdu Auto Parts CO.LTD"},
+  "28289841":{"name":"HEAD ASM-CYL (W/VLV) LM9","sqe":"Tolibov","supplier":"N/A"},
+  "28289842":{"name":"HEAD ASM-CYL (MCHG) LM9","sqe":"Tolibov","supplier":"N/A"},
+  "28289909":{"name":"COVER ASM-IGN COIL","sqe":"Tolibov","supplier":"GMKorea Company"},
+  "28289910":{"name":"PUMP ASM-WAT","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "28289916":{"name":"VALVE ASM-EVAP EMIS CNSTR PURGE","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "28289932":{"name":"SEAT-EXH VLV","sqe":"Khamidov","supplier":"FEDERAL MOGUL GOETZE INIDA LTD."},
+  "28289933":{"name":"SEAT-INT VLV","sqe":"Khamidov","supplier":"FEDERAL MOGUL GOETZE INIDA LTD."},
+  "28289934":{"name":"COIL ASM-IGN","sqe":"Tolibov","supplier":"Diamond Electric Mfg. (Suzhou) Co., Ltd."},
+  "28289950":{"name":"BRACKET-ENG LIFT FRT","sqe":"Tolibov","supplier":"Uz SaeMyung Co"},
+  "28289955":{"name":"CAP ASM-OIL FIL","sqe":"Khamidov","supplier":"UZ-Koram Ko"},
+  "28289967":{"name":"MANIFOLD ASM-INT","sqe":"Tolibov","supplier":"MAHLE Donghyun Filter Systems (Tianjin) Co., Ltd."},
+  "28289968":{"name":"MANIFOLD ASM-INT","sqe":"Tolibov","supplier":"MAHLE Donghyun Filter Systems (Tianjin) Co., Ltd."},
+  "28290007":{"name":"CRANKSHAFT-(MCHG) 1.5","sqe":"Tolibov","supplier":"N/A"},
+  "52017096":{"name":"BRACKET-ENGINE W/HARNESS","sqe":"Tolibov","supplier":"SHINDAELIM PRECISION IND.CO.,LTD"},
+  "55573248":{"name":"SENSOR ASM-MAP","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "9986601":{"name":"OIL-ENG(0W 20)","sqe":"Khamidov","supplier":"LUKOIL PERMNEFTEORGSINTEZ OOO"},
+  "94500414":{"name":"BOLT/SCREW","sqe":"Zarifov","supplier":"Youngsin Metal Industrial CO.,LTD."},
+  "94500811":{"name":"BOLT/SCREW","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94501910":{"name":"BOLT/SCR-CR/SHF RELUC","sqe":"Zarifov","supplier":"Sunil dyfas Corp."},
+  "94501997":{"name":"BOLT/SCREW-CM/SHF SPKT","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94502071":{"name":"BOLT/SCREW-CR/SHF PUL","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "94502244":{"name":"BOLT/SCREW WAT OTLT","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94502245":{"name":"BOLT/SCREW WAT OTLT","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94502248":{"name":"BOLT/SCREW-TMG CHAIN DPNR","sqe":"Zarifov","supplier":"Youngsin Metal Industrial CO.,LTD."},
+  "94525091":{"name":"WASHER-CYL HD","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94525289":{"name":"WASHER-CM/SHF SPKT","sqe":"Zarifov","supplier":"SHINDAELIM PRECISION IND.CO.,LTD"},
+  "94535167":{"name":"KEY-CR/SHF GR","sqe":"Zarifov","supplier":"Atop Products Pvt.Ltd."},
+  "94535689":{"name":"PLUG-ENG BLK OIL GAL","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94535690":{"name":"PLUG-ENG BLK OIL GAL","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "94535940":{"name":"PIN-CYL HD LOC","sqe":"Zarifov","supplier":"Yushin Precision Ind., Co., Ltd."},
+  "94536122":{"name":"PLUG-CYL HD OIL GAL BALL","sqe":"Zarifov","supplier":"GMKorea Company"},
+  "94545203":{"name":"CORE PLUG SEALANT","sqe":"Zarifov","supplier":"O-sung specialties Co.,Ltd"},
+  "94580093":{"name":"BOLT/SCREW-CR/SHF BRG CAP","sqe":"Zarifov","supplier":"Sunil dyfas Corp."},
+  "94760728":{"name":"HARNESS ASM-KNOCK SEN WRG","sqe":"Tolibov","supplier":"JV Uz-Koje."},
+  "95352466":{"name":"BRACKET-ENGINE W/HARNESS","sqe":"Tolibov","supplier":"SHINDAELIM PRECISION IND.CO.,LTD"},
+  "96307854":{"name":"GASKET-EGR VLV PIPE","sqe":"Tolibov","supplier":"GMKorea Company"},
+  "96416362":{"name":"BOLT/SCREW-CYL HD","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "96463000":{"name":"KEY-VLV STEM","sqe":"Tolibov","supplier":"DAEWON KANG YO CO., LTD"},
+  "96801167":{"name":"CAP-CR/SHF #1 BRG","sqe":"Tolibov","supplier":"Korea Powder Metallurgy Co., Ltd."},
+  "96801168":{"name":"CAP-CR/SHF #3 BRG","sqe":"Tolibov","supplier":"Korea Powder Metallurgy Co., Ltd."},
+  "96802618":{"name":"PLUG-ENG BLK CORE HOLE","sqe":"Zarifov","supplier":"SHINDAELIM PRECISION IND.CO.,LTD"},
+  "96808827":{"name":"STUD-OIL FLTR","sqe":"Zarifov","supplier":"Haedong Machinery Co.,ltd"},
+  "96830652":{"name":"RETAINER-PSTN PIN","sqe":"Zarifov","supplier":"DAEDONG SPRING CO., LTD."},
+  "96830672":{"name":"SEAL ASM-VLV STEM OIL","sqe":"Khamidov","supplier":"Pyung Hwa Oil Seal Industry Co.,Ltd"},
+  "96830679":{"name":"RETAINER-VLV SPR","sqe":"Tolibov","supplier":"Charter Automotive"},
+  "96830680":{"name":"SPRING-VLV","sqe":"Tolibov","supplier":"DAEWON KANG UP CO.,LTD"},
+  "96830681":{"name":"MANIFOLD-EXH","sqe":"Tolibov","supplier":"Namyang Metals.Co., Ltd."},
+  "96830682":{"name":"GASKET-EXH MANIF","sqe":"Tolibov","supplier":"DongAh Manufacturing Corp."},
+  "96830685":{"name":"PIN-PSTN","sqe":"Zarifov","supplier":"WOOIL PRECISION INDUSTRIES"},
+  "96830708":{"name":"TUBE ASM-PCV VLV","sqe":"Tolibov","supplier":"TI Automotive"},
+  "96839268":{"name":"BRACKET-ENG FRT MT","sqe":"Tolibov","supplier":"Wooil Autotech Corp."},
+  "96875090":{"name":"COIL ASM-IGN","sqe":"Tolibov","supplier":"Diamond Electric Mfg. (Suzhou) Co., Ltd."},
+  "96935785":{"name":"VALVE-INT","sqe":"Khamidov","supplier":"xx"},
+  "96935787":{"name":"VALVE-EXH","sqe":"Khamidov","supplier":"SHIN HAN VALVE INDUSTRIAL CO., LTD."},
+  "96943742":{"name":"GASKET-EGR VLV","sqe":"Tolibov","supplier":"DongAh Manufacturing Corp."},
+  "96970027":{"name":"HEAD-CYL (CUBING) 1.5 Foundry","sqe":"Tolibov","supplier":"N/A"},
+  "96980048":{"name":"PLATE ASM-CLU PRESS (W/ CVR)(Y4M)","sqe":"Khamidov","supplier":"VALEO PYEONG HWA CO., LTD."},
+  "96985326":{"name":"TENSIONER ASM-TMG CHAIN","sqe":"Khamidov","supplier":"BORGWARNER MORSE SYSTEMS KOREA"},
+  "96985327":{"name":"GUIDE-TMG CHAIN","sqe":"Tolibov","supplier":"BORGWARNER MORSE SYSTEMS KOREA"},
+  "96985328":{"name":"DAMPENER ASM-TMG CHAIN","sqe":"Tolibov","supplier":"BORGWARNER MORSE SYSTEMS KOREA"},
+  "96985730":{"name":"FILTER ASM-OIL","sqe":"Tolibov","supplier":"GMKorea Company"},
+  "96985767":{"name":"SENSOR ASM-KNOCK","sqe":"Khamidov","supplier":"GMKorea Company"},
+  "96990161":{"name":"GUIDE-VLV","sqe":"Tolibov","supplier":"GMKorea Company"},
+  "96990231":{"name":"SPARK PLUG ASM","sqe":"Zarifov","supplier":"Federal-Mogul Yura (Qing Dao) Ignition Co.,ltd"},
+  "11514516":{"name":"NUT-EGR VLV PIPE","sqe":"Zarifov","supplier":"PUNGKANG CO., LTD."},
+  "11516076":{"name":"NUT-EGR VLV","sqe":"Zarifov","supplier":"PUNGKANG CO., LTD."},
+  "11589299":{"name":"BOLT/SCREW-O/PMP SUC PIPE","sqe":"Zarifov","supplier":"TAEYANG METAL INDUSTRIAL CO LTD"},
+  "12656778":{"name":"ENGINE LABEL","sqe":"Zarifov","supplier":"Grand Rapids Label"},
+  "25182133":{"name":"BOLT/SCREW-ENG COOL THERM HSG","sqe":"Zarifov","supplier":"CHUNGWOO CO., LTD."},
+  "25185000":{"name":"VALVE-INT (LM9)","sqe":"Khamidov","supplier":"SHIN HAN VALVE INDUSTRIAL CO., LTD."},
+  "25185001":{"name":"VALVE-EXH (LM9)","sqe":"Khamidov","supplier":"SHIN HAN VALVE INDUSTRIAL CO., LTD."},
+  "25185962":{"name":"GASKET-WAT OTLT","sqe":"Tolibov","supplier":"DongAh Manufacturing Corp."},
+  "25186711":{"name":"PIN-TRANSAXLE LOC","sqe":"Zarifov","supplier":"Yushin Precision Ind., Co., Ltd."},
+  "28289740":{"name":"LIFTER ASM-VLV 1.5","sqe":"Tolibov","supplier":"Schaeffler China Co., Ltd."}
+};
+
+// ─── STATE ─────────────────────────────────────────────────────────────────
+let currentUser = null;
+let records = [];
+let editingRecordId = null;
+let editingUserId = null;
+
+// ─── UTILS ──────────────────────────────────────────────────────────────────
+function showToast(msg, type='success'){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `toast show ${type}`;
+  setTimeout(()=>t.className='toast',3000);
+}
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function fmtDate(d){ if(!d) return '—'; return new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}); }
+function pillClass(val){
+  if(!val) return 'pill-notstarted';
+  const v = val.toLowerCase().replace(/\s/g,'');
+  if(v.includes('ship')) return 'pill-shipped';
+  if(v.includes('deliv')) return 'pill-delivered';
+  if(v.includes('clos')) return 'pill-closed';
+  if(v.includes('low')) return 'pill-low';
+  if(v.includes('approv')) return 'pill-approved';
+  if(v.includes('underrev')||v.includes('review')) return 'pill-underreview';
+  if(v.includes('ongoing')||v.includes('on go')) return 'pill-ongoing';
+  if(v.includes('obtain')) return 'pill-obtained';
+  return 'pill-normal';
+}
+function initials(name){ return name.split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2); }
+
+// ─── AUTH ────────────────────────────────────────────────────────────────────
+async function doLogin(){
+  const user = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  if(!user||!pass) return;
+  const {data,error} = await sb.from('users').select('*').eq('username',user).eq('password_hash',pass).single();
+  if(error||!data){ document.getElementById('loginErr').style.display='block'; return; }
+  document.getElementById('loginErr').style.display='none';
+  currentUser = data;
+  sessionStorage.setItem('uzauto_user', JSON.stringify(data));
+  bootApp();
+}
+
+function doLogout(){
+  currentUser = null;
+  sessionStorage.removeItem('uzauto_user');
+  document.getElementById('mainApp').style.display='none';
+  document.getElementById('loginPage').style.display='flex';
+}
+
+document.getElementById('loginPass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────
+async function bootApp(){
+  document.getElementById('loginPage').style.display='none';
+  document.getElementById('mainApp').style.display='block';
+  document.getElementById('navName').textContent = currentUser.username;
+  const av = document.getElementById('navAvatar');
+  av.textContent = initials(currentUser.username);
+  const rp = document.getElementById('navRole');
+  rp.textContent = currentUser.role;
+  if(currentUser.role==='admin') rp.classList.add('admin');
+  if(currentUser.role==='admin'){ document.getElementById('adminTabBtn').style.display=''; }
+  await loadRecords();
+  if(currentUser.role==='admin'){ loadAdminData(); }
+}
+
+// ─── CHECK SESSION ────────────────────────────────────────────────────────
+const saved = sessionStorage.getItem('uzauto_user');
+if(saved){ currentUser = JSON.parse(saved); bootApp(); }
+
+// ─── TABS ─────────────────────────────────────────────────────────────────
+function showTab(name,btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  if(name==='admin') loadAdminData();
+}
+
+// ─── RECORDS ─────────────────────────────────────────────────────────────
+async function loadRecords(){
+  const {data,error} = await sb.from('shipment_records').select('*').order('created_at',{ascending:false});
+  if(error){ showToast('Failed to load records','error'); return; }
+  records = data||[];
+  renderTable();
+  renderMetrics();
+}
+
+function renderMetrics(){
+  const total = records.length;
+  const shipped = records.filter(r=>r.priority==='Shipped').length;
+  const delivered = records.filter(r=>r.priority==='Delivered').length;
+  const mine = records.filter(r=>r.owner_id===currentUser.id).length;
+  document.getElementById('metricsRow').innerHTML=`
+    <div class="metric"><div class="metric-val">${total}</div><div class="metric-label">Total records</div></div>
+    <div class="metric"><div class="metric-val">${shipped}</div><div class="metric-label">Shipped</div></div>
+    <div class="metric"><div class="metric-val">${delivered}</div><div class="metric-label">Delivered</div></div>
+    <div class="metric"><div class="metric-val">${mine}</div><div class="metric-label">My entries</div></div>
+  `;
+}
+
+function renderTable(){
+  const q = document.getElementById('searchBox').value.toLowerCase();
+  const pf = document.getElementById('filterPriority').value;
+  let list = records.filter(r=>{
+    if(pf && r.priority!==pf) return false;
+    if(q && !`${r.part_name||''} ${r.part_no||''} ${r.supplier||''} ${r.owner_username||''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const isAdmin = currentUser.role==='admin';
+  const body = document.getElementById('recordsBody');
+  if(!list.length){ body.innerHTML=''; document.getElementById('tableEmpty').style.display='block'; return; }
+  document.getElementById('tableEmpty').style.display='none';
+  body.innerHTML = list.map((r,i)=>{
+    const isMine = r.owner_id===currentUser.id;
+    const canEdit = isMine||isAdmin;
+    return `<tr class="${isMine?'mine':''}">
+      <td style="color:#aaa;font-size:11px">${i+1}</td>
+      <td><b>${r.part_name||'—'}</b></td>
+      <td style="font-family:monospace;font-size:12px">${r.part_no||'—'}</td>
+      <td style="color:#555;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.supplier||''}">${r.supplier||'—'}</td>
+      <td>${r.qty||'—'}</td>
+      <td><span class="pill ${pillClass(r.priority)}">${r.priority||'—'}</span></td>
+      <td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.issue||''}">${r.issue||'—'}</td>
+      <td><span class="pill ${pillClass(r.package_status)}">${r.package_status||'—'}</span></td>
+      <td><span class="pill ${pillClass(r.request_status)}">${r.request_status||'—'}</span></td>
+      <td><span class="pill ${pillClass(r.invoice_status)}">${r.invoice_status||'—'}</span></td>
+      <td style="white-space:nowrap">${fmtDate(r.start_date)}</td>
+      <td style="white-space:nowrap">${fmtDate(r.shipped_date)}</td>
+      <td style="font-family:monospace;font-size:11px">${r.track_no||'—'}</td>
+      <td><span class="pill ${pillClass(r.result)}">${r.result||'—'}</span></td>
+      <td style="color:#888">${r.owner_username||'—'}</td>
+      <td style="white-space:nowrap">
+        ${canEdit
+          ? `<button class="btn btn-sm" onclick="openEditModal('${r.id}')">Edit</button>`
+          : `<span class="lock-icon">🔒 locked</span>`}
+        ${isAdmin ? `<button class="btn btn-sm btn-danger" style="margin-left:4px" onclick="deleteRecord('${r.id}')">Del</button>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── ADD/EDIT RECORD ──────────────────────────────────────────────────────
+function openAddModal(){
+  editingRecordId = null;
+  document.getElementById('modalTitle').textContent = 'Add Shipment Record';
+  document.getElementById('saveRecordBtn').textContent = 'Save record';
+  ['f_part_no','f_qty','f_part_name','f_supplier','f_issue','f_start','f_shipped','f_track','f_result']
+    .forEach(id=>{ document.getElementById(id).value=''; document.getElementById(id).classList.remove('autofilled'); });
+  ['f_priority','f_package','f_request','f_invoice'].forEach(id=>{ document.getElementById(id).selectedIndex=0; });
+  document.getElementById('autofillHint').style.display='none';
+  openModal('recordModal');
+}
+
+function openEditModal(id){
+  const r = records.find(x=>x.id===id);
+  if(!r) return;
+  editingRecordId = id;
+  document.getElementById('modalTitle').textContent = 'Edit Record';
+  document.getElementById('saveRecordBtn').textContent = 'Save changes';
+  document.getElementById('f_part_no').value = r.part_no||'';
+  document.getElementById('f_qty').value = r.qty||'';
+  document.getElementById('f_part_name').value = r.part_name||'';
+  document.getElementById('f_supplier').value = r.supplier||'';
+  document.getElementById('f_issue').value = r.issue||'';
+  document.getElementById('f_start').value = r.start_date||'';
+  document.getElementById('f_shipped').value = r.shipped_date||'';
+  document.getElementById('f_track').value = r.track_no||'';
+  document.getElementById('f_result').value = r.result||'';
+  setSelectVal('f_priority', r.priority);
+  setSelectVal('f_package', r.package_status);
+  setSelectVal('f_request', r.request_status);
+  setSelectVal('f_invoice', r.invoice_status);
+  openModal('recordModal');
+}
+
+function setSelectVal(id, val){
+  const el = document.getElementById(id);
+  for(let o of el.options){ if(o.value===val){ el.value=val; return; } }
+}
+
+function handlePartNoInput(val){
+  const p = BOM[val.trim()];
+  const hint = document.getElementById('autofillHint');
+  if(p){
+    document.getElementById('f_part_name').value = p.name;
+    document.getElementById('f_supplier').value = p.supplier;
+    ['f_part_name','f_supplier'].forEach(id=>document.getElementById(id).classList.add('autofilled'));
+    hint.style.display='block';
+  } else {
+    ['f_part_name','f_supplier'].forEach(id=>document.getElementById(id).classList.remove('autofilled'));
+    hint.style.display='none';
+  }
+}
+
+async function saveRecord(){
+  const payload = {
+    part_no: document.getElementById('f_part_no').value.trim(),
+    qty: parseInt(document.getElementById('f_qty').value)||null,
+    part_name: document.getElementById('f_part_name').value.trim(),
+    supplier: document.getElementById('f_supplier').value.trim(),
+    priority: document.getElementById('f_priority').value,
+    issue: document.getElementById('f_issue').value.trim(),
+    package_status: document.getElementById('f_package').value,
+    request_status: document.getElementById('f_request').value,
+    invoice_status: document.getElementById('f_invoice').value,
+    start_date: document.getElementById('f_start').value||null,
+    shipped_date: document.getElementById('f_shipped').value||null,
+    track_no: document.getElementById('f_track').value.trim(),
+    result: document.getElementById('f_result').value.trim(),
+    updated_at: new Date().toISOString()
+  };
+  if(!editingRecordId){
+    payload.owner_id = currentUser.id;
+    payload.owner_username = currentUser.username;
+    const {error} = await sb.from('shipment_records').insert(payload);
+    if(error){ showToast('Error saving record','error'); return; }
+    await logAudit('INSERT','shipment_records',null,`Added part ${payload.part_name}`);
+    showToast('Record added');
+  } else {
+    const {error} = await sb.from('shipment_records').update(payload).eq('id',editingRecordId);
+    if(error){ showToast('Error updating record','error'); return; }
+    await logAudit('UPDATE','shipment_records',editingRecordId,`Updated part ${payload.part_name}`);
+    showToast('Record updated');
+  }
+  closeModal('recordModal');
+  loadRecords();
+}
+
+async function deleteRecord(id){
+  if(!confirm('Delete this record?')) return;
+  await sb.from('shipment_records').delete().eq('id',id);
+  await logAudit('DELETE','shipment_records',id,'Deleted record');
+  showToast('Deleted');
+  loadRecords();
+}
+
+// ─── AUDIT ───────────────────────────────────────────────────────────────
+async function logAudit(action, table, recordId, details){
+  await sb.from('audit_log').insert({
+    user_id: currentUser.id,
+    username: currentUser.username,
+    action, table_name: table,
+    record_id: recordId||'',
+    details
+  });
+}
+
+// ─── ADMIN ───────────────────────────────────────────────────────────────
+async function loadAdminData(){
+  const [{data:users},{data:audit},{data:parts}] = await Promise.all([
+    sb.from('users').select('*').order('created_at'),
+    sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(50),
+    sb.from('parts').select('*').order('part_no')
+  ]);
+  renderUserList(users||[]);
+  renderAuditLog(audit||[]);
+  renderPartsTable(parts||[]);
+}
+
+function renderUserList(users){
+  const colors = ['#E6F1FB','#EAF3DE','#FAEEDA','#FAECE7','#F3E8FF'];
+  const tcolors = ['#0C447C','#27500A','#633806','#993C1D','#6B21A8'];
+  document.getElementById('userList').innerHTML = users.map((u,i)=>`
+    <div class="user-list-item">
+      <div class="user-info">
+        <div class="avatar" style="background:${colors[i%5]};color:${tcolors[i%5]}">${initials(u.username)}</div>
+        <div>
+          <div style="font-weight:600;font-size:13px">${u.username}</div>
+          <div style="font-size:11px;color:#888">${u.role}</div>
+        </div>
+      </div>
+      <div class="user-actions">
+        <button class="btn btn-sm" onclick="openUserEditModal('${u.id}','${u.username}','${u.role}')">Edit</button>
+        ${u.id!==currentUser.id?`<button class="btn btn-sm btn-danger" onclick="deleteUser('${u.id}')">Del</button>`:''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderAuditLog(logs){
+  document.getElementById('auditList').innerHTML = logs.length
+    ? logs.map(l=>`
+        <div class="audit-item">
+          <div>
+            <span style="font-weight:600">${l.username}</span>
+            <span style="color:#555"> — ${l.details}</span>
+          </div>
+          <div class="audit-time">${new Date(l.created_at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>
+        </div>`).join('')
+    : '<div class="empty-state">No activity yet.</div>';
+}
+
+function renderPartsTable(parts){
+  const bomParts = Object.entries(BOM).map(([pn,v])=>({part_no:pn,...v}));
+  const allParts = parts.length ? parts : bomParts;
+  document.getElementById('partsBody').innerHTML = allParts.map(p=>`
+    <tr>
+      <td style="font-family:monospace;font-size:12px">${p.part_no}</td>
+      <td>${p.name||p.name||'—'}</td>
+      <td>${p.sqe||'—'}</td>
+      <td style="color:#555">${p.supplier||'—'}</td>
+      <td><button class="btn btn-sm" onclick="openPartModal('${p.part_no}','${(p.name||'').replace(/'/g,"\\'")}','${(p.sqe||'').replace(/'/g,"\\'")}','${(p.supplier||'').replace(/'/g,"\\'")}')">Edit</button></td>
+    </tr>`).join('');
+}
+
+// USER MODAL
+function openUserModal(){
+  editingUserId = null;
+  document.getElementById('userModalTitle').textContent = 'Add User';
+  document.getElementById('u_username').value='';
+  document.getElementById('u_password').value='';
+  document.getElementById('u_role').value='user';
+  openModal('userModal');
+}
+function openUserEditModal(id,username,role){
+  editingUserId = id;
+  document.getElementById('userModalTitle').textContent = 'Edit User';
+  document.getElementById('u_username').value=username;
+  document.getElementById('u_password').value='';
+  document.getElementById('u_role').value=role;
+  openModal('userModal');
+}
+async function saveUser(){
+  const username = document.getElementById('u_username').value.trim();
+  const password = document.getElementById('u_password').value;
+  const role = document.getElementById('u_role').value;
+  if(!username) return;
+  if(editingUserId){
+    const upd = {username,role};
+    if(password) upd.password_hash = password;
+    const {error} = await sb.from('users').update(upd).eq('id',editingUserId);
+    if(error){ showToast('Error updating user','error'); return; }
+    showToast('User updated');
+  } else {
+    if(!password){ showToast('Password required','error'); return; }
+    const {error} = await sb.from('users').insert({username,password_hash:password,role});
+    if(error){ showToast('Username already exists','error'); return; }
+    showToast('User created');
+  }
+  closeModal('userModal');
+  loadAdminData();
+}
+async function deleteUser(id){
+  if(!confirm('Delete this user?')) return;
+  await sb.from('users').delete().eq('id',id);
+  showToast('User deleted');
+  loadAdminData();
+}
+
+// PART MODAL
+function openPartModal(pn,name,sqe,supplier){
+  document.getElementById('p_part_no').value=pn;
+  document.getElementById('p_name').value=name;
+  document.getElementById('p_sqe').value=sqe;
+  document.getElementById('p_supplier').value=supplier;
+  openModal('partModal');
+}
+async function savePart(){
+  const pn = document.getElementById('p_part_no').value;
+  const payload = {
+    part_no: pn,
+    name: document.getElementById('p_name').value,
+    sqe: document.getElementById('p_sqe').value,
+    supplier: document.getElementById('p_supplier').value,
+    updated_at: new Date().toISOString()
+  };
+  await sb.from('parts').upsert(payload,{onConflict:'part_no'});
+  showToast('Part updated');
+  closeModal('partModal');
+  loadAdminData();
+}
+
+// Close modals on overlay click
+document.querySelectorAll('.modal-overlay').forEach(el=>{
+  el.addEventListener('click', e=>{ if(e.target===el) el.classList.remove('open'); });
+});
+</script>
+</body>
+</html>
